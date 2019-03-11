@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidewater-bookings
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tidewater-bookings
+  template:
+    metadata:
+      labels:
+        app: tidewater-bookings
+    spec:
+      containers:
+        - name: app
+          image: tidewater/bookings:latest
+          ports:
+            - containerPort: 3000
+          securityContext:
+            privileged: true
