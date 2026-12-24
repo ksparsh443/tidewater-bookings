@@ -1,24 +1,35 @@
+const path = require('path');
 const express = require('express');
-const session = require('express-session');
 const multer = require('multer');
-const cron = require('node-cron');
-const fs = require('fs');
-const { execSync } = require('child_process');
+const config = require('./config');
 const db = require('./db');
 const auth = require('./auth');
-const reports = require('./reports');
+const storage = require('./storage');
 
-const EXPORT_DIR = '/home/tidewater/exports/';
-const upload = multer({ dest: 'uploads/' });
+// Uploads are buffered in memory and written straight to blob storage.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const app = express();
+let shuttingDown = false;
 
 app.use(express.json());
-app.use(session({ secret: 'tidewater-session-2019', resave: false, saveUninitialized: true }));
+
+// Liveness: the process is up and serving requests.
+app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
+
+// Readiness: the database is reachable and we are not shutting down.
+app.get('/readyz', async (req, res) => {
+  if (shuttingDown) return res.status(503).json({ status: 'shutting down' });
+  try {
+    await db.ping();
+    res.json({ status: 'ready' });
+  } catch (err) {
+    res.status(503).json({ status: 'database unavailable' });
+  }
+});
 
 app.post('/login', async (req, res) => {
   const user = await auth.login(req.body.email, req.body.password);
   if (!user) return res.status(401).json({ error: 'Wrong email or password' });
-  req.session.user = user;
   res.json({ token: auth.issueToken(user) });
 });
 
@@ -42,13 +53,27 @@ app.delete('/bookings/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/bookings/:id/papers', upload.single('file'), (req, res) => {
-  fs.writeFileSync('uploads/' + req.params.id + '-' + req.file.originalname, fs.readFileSync(req.file.path));
-  res.json({ ok: true });
+app.post('/bookings/:id/papers', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const name = path.basename(req.params.id) + '-' + path.basename(req.file.originalname);
+    await storage.putObject(config.storage.papersContainer, name, req.file.buffer, req.file.mimetype);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
 });
 
-app.get('/papers/:name', (req, res) => {
-  res.sendFile('/home/tidewater/app/uploads/' + req.params.name);
+app.get('/papers/:name', async (req, res, next) => {
+  try {
+    const blob = await storage.getObjectStream(config.storage.papersContainer, path.basename(req.params.name));
+    if (!blob) return res.status(404).json({ error: 'Not found' });
+    if (blob.contentType) res.type(blob.contentType);
+    if (blob.contentLength != null) res.set('Content-Length', String(blob.contentLength));
+    blob.stream.on('error', next).pipe(res);
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.get('/customers', async (req, res) => {
@@ -59,11 +84,26 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message, stack: err.stack });
 });
 
-// Nightly finance export, run inside the web process.
-cron.schedule('0 2 * * *', async () => {
-  const file = await reports.writeFinanceExport(EXPORT_DIR);
-  execSync(`gzip -f ${file}`);
-  console.log('Finance export written', file);
+// The nightly finance export runs separately: see server/jobs/finance-export.js.
+
+const server = app.listen(config.port, config.host, () => {
+  console.log('Listening on ' + config.host + ':' + config.port);
 });
 
-app.listen(3000, 'localhost');
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(signal + ' received, shutting down');
+  const force = setTimeout(() => {
+    console.error('Forcing shutdown after timeout');
+    process.exit(1);
+  }, config.shutdownTimeoutMs);
+  force.unref();
+  server.close(async (err) => {
+    await db.end();
+    process.exit(err ? 1 : 0);
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

@@ -1,0 +1,15 @@
+[Unit]
+Description=Tidewater nightly finance export
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tidewater
+WorkingDirectory=/opt/tidewater-bookings
+EnvironmentFile=/etc/tidewater/bookings.env
+ExecStart=/usr/bin/node server/jobs/finance-export.js
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

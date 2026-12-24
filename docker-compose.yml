@@ -4,8 +4,17 @@ services:
     build: .
     ports:
       - "3000:3000"
+    environment:
+      DB_HOST: db
+      DB_USER: root
+      DB_PASSWORD: Tw-Root-2019!
+      DB_NAME: tidewater
+      # Azurite's well-known development account (not a real secret).
+      AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      AZURE_STORAGE_CREATE_CONTAINERS: "true"
     depends_on:
       - db
+      - azurite
   db:
     image: mysql:5.7
     environment:
@@ -13,3 +22,8 @@ services:
       MYSQL_DATABASE: tidewater
     ports:
       - "3306:3306"
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0
+    ports:
+      - "10000:10000"
