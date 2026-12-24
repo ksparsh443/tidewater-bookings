@@ -56,7 +56,7 @@ app.get('/customers', async (req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  res.status(500).json({ error: err.message, stack: err.stack });
+  res.status(500).json({ error: err.message });
 });
 
 // Nightly finance export, run inside the web process.
@@ -66,4 +66,4 @@ cron.schedule('0 2 * * *', async () => {
   console.log('Finance export written', file);
 });
 
-app.listen(3000, 'localhost');
+app.listen(process.env.PORT || 3000, '0.0.0.0');
