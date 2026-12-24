@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: tidewater-bookings
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: tidewater-bookings
@@ -12,10 +12,33 @@ spec:
       labels:
         app: tidewater-bookings
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: app
           image: tidewater/bookings:latest
           ports:
             - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: tidewater-bookings
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
           securityContext:
             privileged: true

@@ -1,0 +1,21 @@
+[Unit]
+Description=Tidewater Bookings web server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tidewater
+WorkingDirectory=/opt/tidewater-bookings
+EnvironmentFile=/etc/tidewater/bookings.env
+ExecStart=/usr/bin/node server/app.js
+Restart=on-failure
+KillSignal=SIGTERM
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
