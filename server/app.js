@@ -3,6 +3,8 @@ const session = require('express-session');
 const multer = require('multer');
 const cron = require('node-cron');
 const fs = require('fs');
+const crypto = require('crypto');
+const { rateLimit } = require('express-rate-limit');
 const { execSync } = require('child_process');
 const db = require('./db');
 const auth = require('./auth');
@@ -13,32 +15,46 @@ const upload = multer({ dest: 'uploads/' });
 const app = express();
 
 app.use(express.json());
-app.use(session({ secret: 'tidewater-session-2019', resave: false, saveUninitialized: true }));
+if (!process.env.SESSION_SECRET) {
+  throw new Error('SESSION_SECRET environment variable is required');
+}
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: true }));
 
-app.post('/login', async (req, res) => {
+// Per-IP limit on sign-in attempts; per-account lockout lives in auth.login.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many sign-in attempts, try again later' },
+});
+
+app.post('/login', loginLimiter, async (req, res) => {
   const user = await auth.login(req.body.email, req.body.password);
   if (!user) return res.status(401).json({ error: 'Wrong email or password' });
   req.session.user = user;
   res.json({ token: auth.issueToken(user) });
 });
 
-app.get('/bookings', async (req, res) => {
-  const rows = await db.query("SELECT * FROM bookings WHERE customer_email = '" + req.query.email + "'");
+// Only the authenticated caller's own bookings; the owner comes from the
+// verified identity, never from the query string.
+app.get('/bookings', auth.requireAuth, async (req, res) => {
+  const rows = await db.query('SELECT * FROM bookings WHERE customer_email = ?', [req.user.email]);
   res.json(rows);
 });
 
 app.post('/bookings', async (req, res) => {
   const b = req.body;
-  console.log('New booking', b.customer_name, b.customer_email, b.phone, b.passport_number);
-  await db.query(
-    "INSERT INTO bookings (customer_name, customer_email, phone, passport_number, berth, arrives) VALUES ('" +
-      b.customer_name + "','" + b.customer_email + "','" + b.phone + "','" + b.passport_number + "','" + b.berth + "','" + b.arrives + "')"
+  const result = await db.query(
+    'INSERT INTO bookings (customer_name, customer_email, phone, passport_number, berth, arrives) VALUES (?, ?, ?, ?, ?, ?)',
+    [b.customer_name, b.customer_email, b.phone, b.passport_number, b.berth, b.arrives]
   );
+  console.log('New booking', result && result.insertId, 'berth', b.berth);
   res.status(201).json({ ok: true });
 });
 
 app.delete('/bookings/:id', async (req, res) => {
-  await db.query('DELETE FROM bookings WHERE id = ' + req.params.id);
+  await db.query('DELETE FROM bookings WHERE id = ?', [req.params.id]);
   res.json({ ok: true });
 });
 
@@ -56,7 +72,9 @@ app.get('/customers', async (req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  res.status(500).json({ error: err.message, stack: err.stack });
+  const errorId = crypto.randomUUID();
+  console.error('Request failed', errorId, err);
+  res.status(500).json({ error: 'Internal server error', errorId });
 });
 
 // Nightly finance export, run inside the web process.

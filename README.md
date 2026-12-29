@@ -19,3 +19,14 @@ node server/app.js
 ```
 
 The app listens on port 3000.
+
+Requires Node.js 22.
+
+Configuration comes from the environment (fill it from your secret store):
+`DB_PASSWORD`, `JWT_SECRET` and `SESSION_SECRET` are required; `DB_HOST`,
+`DB_PORT`, `DB_USER`, `DB_NAME` and `DB_SSL_CA` (path to a PEM CA bundle for the
+database's TLS certificate) are optional. For `docker compose`, also set
+`MYSQL_ROOT_PASSWORD`.
+
+Before deploying this version, apply `migrations/001_staff_password_hash.sql`:
+staff passwords move from MD5 to scrypt as each user next signs in.
