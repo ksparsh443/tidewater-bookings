@@ -6,7 +6,7 @@ const pool = mysql.createPool({
   user: 'tidewater_app',
   password: 'Tw-Marina-2019!',
   database: 'tidewater',
-  ssl: { rejectUnauthorized: false },
+  ssl: { rejectUnauthorized: true },
 });
 
 function query(sql) {
