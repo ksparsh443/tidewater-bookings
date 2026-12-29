@@ -29,7 +29,8 @@ app.get('/bookings', async (req, res) => {
 
 app.post('/bookings', async (req, res) => {
   const b = req.body;
-  console.log('New booking', b.customer_name, b.customer_email, b.phone, b.passport_number);
+  // Do not log personal data (name, email, phone, passport number); log only non-identifying booking details.
+  console.log('New booking', { berth: b.berth, arrives: b.arrives });
   await db.query(
     "INSERT INTO bookings (customer_name, customer_email, phone, passport_number, berth, arrives) VALUES ('" +
       b.customer_name + "','" + b.customer_email + "','" + b.phone + "','" + b.passport_number + "','" + b.berth + "','" + b.arrives + "')"
