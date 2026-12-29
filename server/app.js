@@ -22,18 +22,20 @@ app.post('/login', async (req, res) => {
   res.json({ token: auth.issueToken(user) });
 });
 
-app.get('/bookings', async (req, res) => {
-  const rows = await db.query("SELECT * FROM bookings WHERE customer_email = '" + req.query.email + "'");
+// Only the authenticated caller's own bookings; the owner comes from the
+// verified identity, never from the query string.
+app.get('/bookings', auth.requireAuth, async (req, res) => {
+  const rows = await db.query('SELECT * FROM bookings WHERE customer_email = ?', [req.user.email]);
   res.json(rows);
 });
 
 app.post('/bookings', async (req, res) => {
   const b = req.body;
-  console.log('New booking', b.customer_name, b.customer_email, b.phone, b.passport_number);
-  await db.query(
-    "INSERT INTO bookings (customer_name, customer_email, phone, passport_number, berth, arrives) VALUES ('" +
-      b.customer_name + "','" + b.customer_email + "','" + b.phone + "','" + b.passport_number + "','" + b.berth + "','" + b.arrives + "')"
+  const result = await db.query(
+    'INSERT INTO bookings (customer_name, customer_email, phone, passport_number, berth, arrives) VALUES (?, ?, ?, ?, ?, ?)',
+    [b.customer_name, b.customer_email, b.phone, b.passport_number, b.berth, b.arrives]
   );
+  console.log('New booking', result && result.insertId, 'berth', b.berth);
   res.status(201).json({ ok: true });
 });
 
