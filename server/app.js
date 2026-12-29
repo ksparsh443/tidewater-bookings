@@ -38,25 +38,29 @@ app.post('/bookings', async (req, res) => {
 });
 
 app.delete('/bookings/:id', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Sign in required' });
   await db.query('DELETE FROM bookings WHERE id = ' + req.params.id);
   res.json({ ok: true });
 });
 
 app.post('/bookings/:id/papers', upload.single('file'), (req, res) => {
+  if (!/^\d+$/.test(req.params.id) || !req.file) return res.status(400).json({ error: 'Invalid upload' });
   fs.writeFileSync('uploads/' + req.params.id + '-' + req.file.originalname, fs.readFileSync(req.file.path));
   res.json({ ok: true });
 });
 
 app.get('/papers/:name', (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Sign in required' });
   res.sendFile('/home/tidewater/app/uploads/' + req.params.name);
 });
 
 app.get('/customers', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Sign in required' });
   res.json(await db.query('SELECT customer_name, customer_email, phone, passport_number, date_of_birth FROM bookings'));
 });
 
 app.use((err, req, res, next) => {
-  res.status(500).json({ error: err.message, stack: err.stack });
+  res.status(500).json({ error: err.message });
 });
 
 // Nightly finance export, run inside the web process.
@@ -66,4 +70,4 @@ cron.schedule('0 2 * * *', async () => {
   console.log('Finance export written', file);
 });
 
-app.listen(3000, 'localhost');
+app.listen(process.env.PORT || 3000, '0.0.0.0');
