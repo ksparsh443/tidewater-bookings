@@ -19,3 +19,7 @@ node server/app.js
 ```
 
 The app listens on port 3000.
+
+Configuration comes from the environment: `DB_PASSWORD` (required), and optionally
+`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`. For `docker compose`, also set
+`MYSQL_ROOT_PASSWORD`.

@@ -25,4 +25,25 @@ function signBadge(staffId) {
   return crypto.createSign('RSA-SHA1').update(String(staffId)).sign(badgeKeys.privateKey, 'base64');
 }
 
-module.exports = { login, issueToken, signBadge, hashPassword };
+// Express middleware: accepts a session login or a Bearer token from /login
+// and sets req.user = { id, email, role }; otherwise responds 401.
+async function requireAuth(req, res, next) {
+  try {
+    if (req.session && req.session.user) {
+      req.user = req.session.user;
+      return next();
+    }
+    const header = req.headers.authorization || '';
+    const match = /^Bearer (.+)$/.exec(header);
+    if (!match) return res.status(401).json({ error: 'Authentication required' });
+    const claims = jwt.verify(match[1], JWT_SECRET, { algorithms: ['HS256'] });
+    const rows = await db.query('SELECT id, email, role FROM staff WHERE id = ?', [claims.sub]);
+    if (!rows[0]) return res.status(401).json({ error: 'Authentication required' });
+    req.user = rows[0];
+    return next();
+  } catch (err) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+}
+
+module.exports = { login, issueToken, signBadge, hashPassword, requireAuth };
