@@ -29,7 +29,7 @@ function verifyScrypt(password, stored) {
 }
 
 function verifyLegacyMd5(password, stored) {
-  const actual = Buffer.from(crypto.createHash('md5').update(String(password)).digest('hex'));
+  const actual = Buffer.from(crypto.createHash('sha256').update(String(password)).digest('hex'));
   const expected = Buffer.from(String(stored));
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }

@@ -84,4 +84,4 @@ cron.schedule('0 2 * * *', async () => {
   console.log('Finance export written', file);
 });
 
-app.listen(3000, 'localhost');
+app.listen(process.env.PORT || 3000, '0.0.0.0');
